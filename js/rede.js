@@ -28,7 +28,6 @@ const Rede = (() => {
     { chave: 'religadores', rotulo: 'Religadores, disjuntores e seccionalizadores', cor: '#212529', borda: '#ffd60a', raio: 6, padrao: true },
     { chave: 'reguladores', rotulo: 'Reguladores de tensão', cor: '#4f772d', raio: 6, padrao: true },
     { chave: 'capacitores', rotulo: 'Bancos de capacitores', cor: '#9c6644', raio: 6, padrao: true },
-    { chave: 'postes', rotulo: 'Postes', nota: 'com zoom ≥ 16', zoom: 16, cor: '#6c757d', raio: 2.5, padrao: false },
     { chave: 'sub', rotulo: 'Subestação', cor: '#ffd60a', borda: '#212529', raio: 9, padrao: true },
   ];
 
@@ -43,10 +42,19 @@ const Rede = (() => {
   }
   const visivel = c => { const p = preferencias()[c.chave]; return p === undefined ? c.padrao : p; };
 
+  // Pedido com limite de tempo: com sinal fraco, o celular fica esperando a resposta sem fim e o app
+  // parece travado. Passado o limite, o pedido falha e o app avisa.
+  const LIMITE_MS = 20000;
   const json = async url => {
-    const r = await fetch(url);
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    return r.json();
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const relogio = ctl ? setTimeout(() => ctl.abort(), LIMITE_MS) : null;
+    try {
+      const r = await fetch(url, ctl ? { signal: ctl.signal } : {});
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return await r.json();
+    } finally {
+      if (relogio) clearTimeout(relogio);
+    }
   };
 
   let indice = null;
@@ -122,73 +130,94 @@ const Rede = (() => {
     return lls;
   });
 
-  // Pontos de uma camada (equipamentos ou postes) desenhados só na área visível do mapa, com folga, e só a
-  // partir de "zoom". Desenhar todos travava o mapa: um alimentador grande tem mais de 20 mil postes, e o
-  // mapa recalculava todos a cada movimento, mesmo os escondidos. Cada ponto é criado na primeira vez que
-  // entra na tela.
-  const Pontos = L.Layer.extend({
-    initialize(lat, lon, criar, zoom) {
-      this._lat = lat; this._lon = lon; this._criar = criar; this._zoom = zoom || 0; this._feitos = new Map();
+  // Objetos de uma camada (equipamentos ou pedaços da rede) desenhados só na área visível do mapa, com
+  // folga, e só a partir de "zoom". "caixa" tem os limites de cada objeto (sul, norte, oeste, leste); cada
+  // um é criado na primeira vez que entra na tela. Desenhar tudo travava o mapa no celular a cada movimento.
+  // Os objetos que saem da tela ficam guardados para voltar rápido, até MAX_GUARDADOS; passando disso, os
+  // de fora da tela são descartados, para a memória não crescer enquanto se percorre o mapa.
+  const MAX_GUARDADOS = 2000;
+  const PorArea = L.Layer.extend({
+    initialize(caixa, criar, zoom) {
+      this._caixa = caixa; this._criar = criar; this._zoom = zoom || 0; this._feitos = new Map();
     },
     onAdd(m) { m.on('moveend', this._atualizar, this); m.whenReady(this._atualizar, this); },
     onRemove(m) {
       m.off('moveend', this._atualizar, this);
-      this._feitos.forEach(mk => { if (mk._map) m.removeLayer(mk); });
+      this._feitos.forEach(obj => { if (obj._map) m.removeLayer(obj); });
     },
     _atualizar() {
       const m = this._map;
       if (!m) return;
+      const feitos = this._feitos;
       const area = m.getZoom() >= this._zoom ? m.getBounds().pad(0.5) : null;
-      if (!area) { this._feitos.forEach(mk => { if (mk._map) m.removeLayer(mk); }); return; }
-      const s = area.getSouth(), n = area.getNorth(), o = area.getWest(), l = area.getEast();
-      const { _lat: lat, _lon: lon, _feitos: feitos } = this;
-      for (let i = 0; i < lat.length; i++) {
-        let mk = feitos.get(i);
-        if (lat[i] >= s && lat[i] <= n && lon[i] >= o && lon[i] <= l) {
-          if (!mk) feitos.set(i, mk = this._criar(i));
-          if (!mk._map) m.addLayer(mk);
-        } else if (mk && mk._map) m.removeLayer(mk);
+      if (!area) { feitos.forEach(obj => { if (obj._map) m.removeLayer(obj); }); return; }
+      const S = area.getSouth(), N = area.getNorth(), O = area.getWest(), L_ = area.getEast();
+      const { s, n, o, l } = this._caixa;
+      for (let i = 0; i < s.length; i++) {
+        let obj = feitos.get(i);
+        if (s[i] <= N && n[i] >= S && o[i] <= L_ && l[i] >= O) {
+          if (!obj) feitos.set(i, obj = this._criar(i));
+          if (!obj._map) m.addLayer(obj);
+        } else if (obj && obj._map) m.removeLayer(obj);
       }
+      if (feitos.size > MAX_GUARDADOS) feitos.forEach((obj, i) => { if (!obj._map) feitos.delete(i); });
     },
   });
 
-  // Um desenho (canvas) por mapa e painel, para todos os alimentadores: cada canvas a mais é redesenhado a
-  // cada movimento do mapa.
-  function desenho(m, painel) {
-    const k = `_redeDesenho_${painel || 'rede'}`;
-    return m[k] || (m[k] = painel ? L.canvas({ padding: 0.3, pane: painel }) : L.canvas({ padding: 0.3 }));
+  // Limites de pontos [lat, lon] e de listas de pontos.
+  const caixaDePontos = lls => ({ s: Float64Array.from(lls, p => p[0]), n: Float64Array.from(lls, p => p[0]),
+    o: Float64Array.from(lls, p => p[1]), l: Float64Array.from(lls, p => p[1]) });
+  function caixaDeGrupos(grupos) {
+    const c = { s: new Float64Array(grupos.length), n: new Float64Array(grupos.length), o: new Float64Array(grupos.length), l: new Float64Array(grupos.length) };
+    grupos.forEach((g, i) => {
+      let s = 90, n = -90, o = 180, l = -180;
+      for (const lls of g) for (const [lat, lon] of lls) {
+        if (lat < s) s = lat; if (lat > n) n = lat; if (lon < o) o = lon; if (lon > l) l = lon;
+      }
+      c.s[i] = s; c.n[i] = n; c.o[i] = o; c.l[i] = l;
+    });
+    return c;
   }
+
+  // Trechos de rede agrupados em quadrados de ~1 km (pelo primeiro ponto de cada trecho): com o mapa
+  // aproximado, só os quadrados na tela são calculados a cada zoom.
+  const QUADRADO = 0.01; // graus
+  function porQuadrado(partes) {
+    const grupos = new Map();
+    for (const lls of partes) {
+      const k = `${Math.floor(lls[0][0] / QUADRADO)}:${Math.floor(lls[0][1] / QUADRADO)}`;
+      if (!grupos.has(k)) grupos.set(k, []);
+      grupos.get(k).push(lls);
+    }
+    return [...grupos.values()];
+  }
+
+  // Um desenho (canvas) por mapa, para todos os alimentadores: cada canvas a mais é redesenhado a cada
+  // movimento do mapa.
+  const desenho = m => m._redeDesenho || (m._redeDesenho = L.canvas({ padding: 0.3 }));
 
   // Monta as camadas dos alimentadores "redes" (lista de dados) para o mapa "m". aoTocar(item) recebe o
   // equipamento tocado. Devolve [{ chave, rotulo (HTML com a cor), camada, visivel, pontos }], só das
   // camadas com algo; "pontos" são os equipamentos com código, para os rótulos.
   function camadas(m, redes, { aoTocar = null, interativo = true, so = null } = {}) {
-    if (!m.getPane('postes')) m.createPane('postes').style.zIndex = 390;
     const canvas = desenho(m);
-    const canvasPostes = desenho(m, 'postes');
     const saida = [];
     for (const c of CAMADAS) {
       if (so && !so.includes(c.chave)) continue;
       let camada, n = 0;
       const pontos = [];
       if (c.linha) {
-        // uma só linha com todos os trechos (milhares de objetos separados deixavam o zoom lento)
         const partes = [].concat(...redes.map(d => linhas(d, c.chave)));
         n = partes.length;
-        camada = L.polyline(partes, { renderer: canvas, color: c.cor, weight: c.chave === 'rede3' ? 3 : 2, opacity: 0.85,
-          dashArray: c.chave === 'rede1' ? '6 4' : null, interactive: false });
-      } else if (c.chave === 'postes') {
-        const p = [].concat(...redes.map(d => d.postes || []));
-        n = p.length / 2;
-        const lat = new Float64Array(n), lon = new Float64Array(n);
-        for (let i = 0; i < n; i++) { lon[i] = p[2 * i]; lat[i] = p[2 * i + 1]; }
-        camada = new Pontos(lat, lon, i => L.circleMarker([lat[i], lon[i]], { renderer: canvasPostes, pane: 'postes',
-          radius: c.raio, color: '#fff', weight: 1, fillColor: c.cor, fillOpacity: 1, interactive: false }), c.zoom);
+        const grupos = porQuadrado(partes);
+        const estilo = { renderer: canvas, color: c.cor, weight: c.chave === 'rede3' ? 3 : 2, opacity: 0.85,
+          dashArray: c.chave === 'rede1' ? '6 4' : null, interactive: false };
+        camada = new PorArea(caixaDeGrupos(grupos), i => L.polyline(grupos[i], estilo));
       } else {
         const lista = [].concat(...redes.map(d => itens(d, c.chave)));
         n = lista.length;
         for (const it of lista) if (it.cod) pontos.push(it);
-        camada = new Pontos(Float64Array.from(lista, it => it.ll.lat), Float64Array.from(lista, it => it.ll.lng), i => {
+        camada = new PorArea(caixaDePontos(lista.map(it => [it.ll.lat, it.ll.lng])), i => {
           const it = lista[i];
           const mk = L.circleMarker(it.ll, { renderer: canvas, radius: c.raio, color: c.borda || '#fff', weight: c.borda ? 2 : 1,
             fillColor: it.aberta ? '#fff' : c.cor, fillOpacity: 1, interactive: interativo });
@@ -246,18 +275,14 @@ const Rede = (() => {
     return b;
   };
 
-  // Conteúdo de um alimentador para exportar (KMZ): [{ chave, rotulo, cor, borda, linhas | pontos | postes }].
+  // Conteúdo de um alimentador para exportar (KMZ): [{ chave, rotulo, cor, borda, linhas | pontos }].
   function exportar(d) {
     const saida = [];
     for (const c of CAMADAS) {
       const item = { chave: c.chave, rotulo: c.rotulo, cor: c.cor, borda: c.borda || null };
       if (c.linha) item.linhas = linhas(d, c.chave);
-      else if (c.chave === 'postes') {
-        const p = d.postes || [];
-        item.postes = [];
-        for (let i = 0; i < p.length; i += 2) item.postes.push([p[i + 1], p[i]]);
-      } else item.pontos = itens(d, c.chave);
-      const n = (item.linhas || item.postes || item.pontos).length;
+      else item.pontos = itens(d, c.chave);
+      const n = (item.linhas || item.pontos).length;
       if (n) saida.push(item);
     }
     return saida;

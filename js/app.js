@@ -192,7 +192,7 @@ async function prepararDistribuidoras() {
     const idx = await Rede.distribuidoras();
     sel.replaceChildren(new Option('Selecione…', ''), ...idx.distribuidoras.map(d => new Option(d.nome, d.id)));
   } catch (e) {
-    sel.replaceChildren(new Option('Lista indisponível (sem internet)', ''));
+    sel.replaceChildren(new Option('Lista indisponível (sem internet ou sinal fraco)', ''));
   }
 }
 
@@ -215,7 +215,7 @@ async function carregarListaAlims() {
     if (!escolha.alim) dicaAlim(`${lista.length} alimentadores na base da ANEEL. Digite para filtrar e toque no alimentador.`);
   } catch (e) {
     if ($('dlgDist').value !== id) return;
-    dicaAlim('Sem internet: a lista de alimentadores não está disponível. Digite o nome; a rede só aparece no mapa se o alimentador for escolhido da lista.', 'busca');
+    dicaAlim('Sem internet ou sinal fraco: a lista de alimentadores não está disponível. Digite o nome; a rede só aparece no mapa se o alimentador for escolhido da lista.', 'busca');
   }
 }
 
@@ -400,7 +400,7 @@ function desenharRedes() {
   else if (estado.redesCarregando) status('Carregando a rede…');
   else if (!estado.redes.length) status(insp.circuito ? '' : 'Alimentador fora da lista da ANEEL. No mapa, “+ Alimentador” carrega a rede de outro.');
   else if (prontas.length && !redesNoMapa().length) status('Rede desligada no botão de camadas do mapa.')
-  else if (!prontas.length) status(navigator.onLine ? 'Não foi possível carregar a rede.' : 'Sem internet: a rede aparece no mapa quando houver conexão.', 'erro');
+  else if (!prontas.length) status(navigator.onLine ? 'Sinal fraco: a rede não carregou. Ela é buscada de novo ao reabrir a inspeção.' : 'Sem internet: a rede aparece no mapa quando houver conexão.', 'erro');
   else {
     const extras = prontas.filter(r => r.extra).length;
     status(`Rede no mapa (BDGD/ANEEL)${extras ? `, com mais ${extras} ${extras === 1 ? 'alimentador' : 'alimentadores'}` : ''}.` +
@@ -435,7 +435,7 @@ async function adicionarRede() {
   if (r && r.d) {
     if (mapa && !$('modalMapa').hidden) mapa.fitBounds(Rede.limites(r.d), { padding: [20, 20] });
     avisar(`Rede do alimentador ${Rede.rotulo(r.circuito)} no mapa.`);
-  } else avisar(navigator.onLine ? 'Não foi possível carregar a rede desse alimentador.' : 'Sem internet: a rede desse alimentador aparece quando houver conexão.', 6000);
+  } else avisar(navigator.onLine ? 'Sinal fraco: não foi possível carregar a rede desse alimentador. Tente de novo quando melhorar.' : 'Sem internet: a rede desse alimentador aparece quando houver conexão.', 6000);
 }
 
 async function tirarRede(k) {

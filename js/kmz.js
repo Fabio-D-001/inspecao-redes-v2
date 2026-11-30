@@ -61,8 +61,8 @@ const Kmz = (() => {
       for (const c of Rede.exportar(d)) {
         const id = `rede-${c.chave}`;
         if (!icones[c.chave] && !c.linhas) {
-          icones[c.chave] = icone(c.cor, c.borda, c.chave === 'postes' ? 16 : 32);
-          estilos.push(`<Style id="${id}"><IconStyle><scale>${c.chave === 'postes' ? 0.4 : c.chave === 'sub' ? 1 : 0.6}</scale>` +
+          icones[c.chave] = icone(c.cor, c.borda, 32);
+          estilos.push(`<Style id="${id}"><IconStyle><scale>${c.chave === 'sub' ? 1 : 0.6}</scale>` +
             `<Icon><href>files/icones/${c.chave}.png</href></Icon></IconStyle><LabelStyle><scale>0.6</scale></LabelStyle></Style>`);
         } else if (c.linhas && !icones[c.chave]) {
           icones[c.chave] = null;
@@ -73,17 +73,14 @@ const Kmz = (() => {
           corpo = `<Placemark><name>${esc(c.rotulo)}</name><styleUrl>#${id}</styleUrl><MultiGeometry>` +
             c.linhas.map(l => `<LineString><tessellate>1</tessellate><coordinates>${l.map(p => xy(p[0], p[1])).join(' ')}</coordinates></LineString>`).join('') +
             '</MultiGeometry></Placemark>';
-        } else if (c.postes) {
-          corpo = `<Placemark><name>Postes</name><styleUrl>#${id}</styleUrl><MultiGeometry>` +
-            c.postes.map(p => `<Point><coordinates>${xy(p[0], p[1])}</coordinates></Point>`).join('') + '</MultiGeometry></Placemark>';
         } else {
           corpo = c.pontos.map(it => `<Placemark><name>${esc(it.cod)}</name><styleUrl>#${id}</styleUrl>` +
             `<description>${cdata(`<b>${esc(it.titulo)}</b>${tabela(it.linhas)}`)}</description>` +
             dados([['Tipo', it.titulo]].concat(it.linhas)) +
             `<Point><coordinates>${xy(it.ll.lat, it.ll.lng)}</coordinates></Point></Placemark>`).join('');
         }
-        const n = (c.linhas || c.postes || c.pontos).length;
-        sub.push(`<Folder><name>${esc(c.rotulo)}${c.linhas ? '' : ` (${n})`}</name>${c.chave === 'postes' ? '<visibility>0</visibility>' : ''}${corpo}</Folder>`);
+        const n = (c.linhas || c.pontos).length;
+        sub.push(`<Folder><name>${esc(c.rotulo)}${c.linhas ? '' : ` (${n})`}</name>${corpo}</Folder>`);
       }
       const nome = `Rede do alimentador ${d.nome || d.cod}${d.subNome ? ` - SE ${d.subNome}` : ''}`;
       pastas.push(`<Folder><name>${esc(nome)}</name><description>${esc(`${d.dist}. Fonte: ANEEL, BDGD (${d.fonte}).`)}</description>${sub.join('')}</Folder>`);

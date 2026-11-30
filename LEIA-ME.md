@@ -1,4 +1,4 @@
-# Inspeção de Redes 2.0 — app offline (versão 2.4)
+# Inspeção de Redes 2.0 — app offline (versão 2.5)
 
 Aplicativo web instalável (PWA) para registro fotográfico georreferenciado de irregularidades em redes de distribuição, com relatório em .docx e .pdf no layout do modelo `Relatorio_Fotografico_2026-10-29_1849.docx`.
 
@@ -13,9 +13,8 @@ A versão 2.0 parte da 1.0 (pasta `app/`, que continua publicada e sem alteraç�
   - chaves fusíveis e chaves seccionadoras;
   - religadores, disjuntores e seccionalizadores;
   - reguladores de tensão e bancos de capacitores;
-  - postes (só com zoom alto);
   - subestação.
-- **Zoom dos pontos**: os transformadores e as chaves fusíveis e seccionadoras aparecem a partir do zoom 14, e os postes a partir do 16. Com o mapa mais afastado, aparecem a rede, a subestação, os religadores, os reguladores e os capacitores. O botão Camadas mostra esse limite ao lado de cada tipo, e ligar e desligar continua igual.
+- **Zoom dos pontos**: os transformadores e as chaves fusíveis e seccionadoras aparecem a partir do zoom 14. Com o mapa mais afastado, aparecem a rede, a subestação, os religadores, os reguladores e os capacitores. O botão Camadas mostra esse limite ao lado de cada tipo, e ligar e desligar continua igual.
 - **Código dos equipamentos no mapa**: com o mapa bem aproximado (zoom 17 ou mais), cada equipamento das camadas ligadas mostra o seu código: transformadores, chaves, religadores, reguladores, capacitores e subestação. Vale no mapa e no mini-mapa do registro, que agora mostra também os equipamentos. O mini-mapa segue as camadas escolhidas no mapa grande.
 - **Rede de outros alimentadores, no mapa**: o botão **+ Alimentador**, no canto do mapa, carrega a rede de qualquer alimentador da lista, inclusive de outra distribuidora. No botão de camadas:
   - a seção "Alimentadores" liga e desliga a rede de cada alimentador, e o app lembra a escolha em cada inspeção;
@@ -24,7 +23,7 @@ A versão 2.0 parte da 1.0 (pasta `app/`, que continua publicada e sem alteraç�
   - O mini-mapa do registro segue essas escolhas. Ao usar a posição de um equipamento de outro alimentador num registro, o alimentador do registro passa a ser esse.
 - **Mapa .kmz junto com o relatório**: ao gerar o .docx ou o .pdf, o app gera também `Mapa_Inspecao_<alimentador>_<data>.kmz`, que vai para a pasta Relatórios e é oferecido junto para compartilhar ou salvar. Ele abre no Google Earth, no Google My Maps e no QGIS, e tem:
   - a pasta "Registros (irregularidades)", com um ponto por foto. Cada ponto traz o tipo, a descrição, o alimentador, a data/hora, as coordenadas e a foto em qualidade baixa. Há também o percurso, desligado ao abrir;
-  - uma pasta para cada rede carregada, com uma subpasta por tipo de equipamento. Os postes vêm desligados ao abrir.
+  - uma pasta para cada rede carregada, com uma subpasta por tipo de equipamento.
   - Se o navegador do celular não compartilhar o .kmz, use "Salvar os arquivos em Downloads".
 - **Minha posição no mapa**: o mapa da inspeção mostra a posição atual (ponto azul com o círculo de precisão do GPS). O botão abaixo do zoom centraliza o mapa nela; no "Escolher no mapa" ele também liga o GPS. A busca para quando o mapa fecha.
 - **Escolher camadas**: o botão **Camadas**, no canto do mapa, liga e desliga cada tipo de equipamento. O app lembra a escolha.
@@ -47,7 +46,8 @@ A versão 2.0 parte da 1.0 (pasta `app/`, que continua publicada e sem alteraç�
 - **Fonte**: ANEEL, Base de Dados Geográfica da Distribuidora (BDGD), data-base 31/12/2025, publicada em ago/2026 em https://dadosabertos-aneel.opendata.arcgis.com/search?tags=distribuicao. São dados abertos.
 - **Por que os dados são pré-processados**: a ANEEL publica a BDGD como File Geodatabase (.zip de até 1,9 GB por distribuidora), sem serviço de consulta. Por isso os dados foram convertidos com `ferramentas/processar.py` em um arquivo pequeno por alimentador, publicado junto com o app. O arquivo típico tem cerca de 35 KB, ou 10 KB compactado na transmissão.
 - **Tamanho**: 6.511 alimentadores, 344 MB no total. O celular baixa só o alimentador escolhido.
-- **Camadas da BDGD usadas**: CTMT (circuitos), SSDMT (rede MT), UNTRMT (transformadores), UNSEMT (chaves), UNREMT (reguladores), UNCRMT (capacitores), PONNOT (postes ligados à rede MT) e SUB (subestações).
+- **Camadas da BDGD usadas**: CTMT (circuitos), SSDMT (rede MT), UNTRMT (transformadores), UNSEMT (chaves), UNREMT (reguladores), UNCRMT (capacitores), e SUB (subestações).
+  - Os postes (PONNOT) ficam de fora desde a versão 2.5: eram 1/3 do tamanho dos arquivos e pesavam no mapa do celular.
   - Ficam de fora os equipamentos desativados (SIT_ATIV = DS).
   - Nenhum dado de consumidor é usado.
 - **Códigos dos tipos de chave** (campo TIP_UNID): seguem a tabela do Módulo 10 do PRODIST. Um código fora da tabela aparece como "Equipamento de manobra (tipo N)".
@@ -69,12 +69,21 @@ O mapa ocupa a tela toda, sem mensagens no topo: só o botão Fechar.
 
 ### Desempenho (versão 2.4)
 Um alimentador grande tem mais de 20 mil postes e 6 mil equipamentos, e o mapa travava a cada zoom ou arrasto. Desde a 2.4:
-- os pontos (equipamentos e postes) só são criados e desenhados na área visível do mapa, com folga, e só a partir do zoom de cada tipo;
+- os pontos (equipamentos) só são criados e desenhados na área visível do mapa, com folga, e só a partir do zoom de cada tipo;
 - todos os alimentadores usam um só desenho (canvas), e os trechos de rede de cada tipo formam uma só linha;
 - as imagens do fundo do mapa só são pedidas no fim do gesto de zoom;
 - o service worker confere o limite do cache de imagens a cada 50 imagens novas, e não a cada uma.
 
 Medido no computador com CHP12 e PPR01_AL024 (os dois maiores da base) no mesmo mapa: abrir o mapa caiu de ~455 para ~125 ms; uma sequência de 10 zooms, de ~2,6 s para ~0,4 s; cada arrasto, de ~30 para ~2 ms.
+
+
+### Versão 2.5: mais leve e sem travar com sinal fraco
+- **Sem postes**: a camada saiu do mapa e do .kmz, e os arquivos de rede ficaram cerca de 1/3 menores (329 MB → 224 MB no total). As redes já guardadas no celular continuam valendo.
+- **Rede por área**: os trechos de rede de cada alimentador ficam em quadrados de cerca de 1 km, e o mapa só calcula os que estão na tela.
+- **Memória**: o mapa guarda até 2.000 objetos fora da tela; passando disso, descarta os de fora.
+- **Limite de tempo**: com sinal fraco, o celular fica esperando a resposta sem fim. Agora as imagens do mapa desistem em 8 s, e a rede e a lista de alimentadores em 20 s, com aviso. O service worker continua baixando a rede por até 60 s e a guarda se chegar, então a próxima tentativa é imediata. Sem internet, o app nem tenta buscar.
+- **Dados protegidos**: o app pede ao navegador armazenamento persistente, para as inspeções, as redes e o mapa guardados não serem apagados quando faltar espaço.
+- **Mapa de fundo offline**: as regras de uso do OpenStreetMap e do Esri não permitem baixar as imagens em massa. Antes de ir a campo, abra o mapa com internet nas áreas e nos zooms que vai usar; elas ficam guardadas. A rede aparece mesmo sem o fundo.
 
 ## Mapa offline
 O mapa de fundo (OpenStreetMap / satélite Esri) precisa de internet. As áreas já vistas ficam guardadas.

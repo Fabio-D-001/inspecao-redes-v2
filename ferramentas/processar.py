@@ -53,19 +53,7 @@ for (cod, tri), grupo in ssdmt.groupby(['CTMT', 'tri']):
         c = get_coordinates(ln)
         rede[txt(cod)][chave].append([r5(x) for par in c for x in par])
 
-# Postes e pontos da rede de média tensão (PONNOT ligados aos segmentos do alimentador).
-pn_alim = {}
-for col in ('PN_CON_1', 'PN_CON_2'):
-    for pn, cod in zip(ssdmt[col].values, ssdmt['CTMT'].values):
-        if pn is not None:
-            pn_alim.setdefault(txt(pn), txt(cod))
-postes = defaultdict(list)
-ponnot = ler('PONNOT', ['COD_ID', 'TIP_PN'])
-for cod_pn, tip, g in zip(ponnot['COD_ID'].values, ponnot['TIP_PN'].values, ponnot.geometry.values):
-    a = pn_alim.get(txt(cod_pn))
-    if a and g is not None and txt(tip) in ('POS', 'PSE', 'PIS', 'PSA', 'PSB', ''):
-        postes[a].extend([r5(g.x), r5(g.y)])
-del ponnot
+# Postes (PONNOT) ficam de fora desde a versão 2.5: pesavam 1/3 dos arquivos e travavam o mapa no celular.
 
 def pontos(camada, colunas):
     df = ativo(ler(camada, ['CTMT', 'SIT_ATIV'] + colunas))
@@ -131,7 +119,6 @@ for r in ctmt.itertuples():
         'rede3': rd['rede3'], 'rede1': rd['rede1'],
         'trafos': trafos.get(cod, []), 'chaves': chaves.get(cod, []),
         'reguladores': reguladores.get(cod, []), 'capacitores': capacitores.get(cod, []),
-        'postes': postes.get(cod, []),
     }
     corpo = json.dumps(dados, ensure_ascii=False, separators=(',', ':'))
     with open(os.path.join(saida, ident, 'a', arq + '.json'), 'w', encoding='utf-8') as f:
