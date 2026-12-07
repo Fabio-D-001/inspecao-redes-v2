@@ -1,6 +1,6 @@
-# Inspeção de Redes 2.0 — app offline (versão 2.5)
+# Inspeção de Redes 2.0 — app offline (versão 2.6)
 
-Aplicativo web instalável (PWA) para registro fotográfico georreferenciado de irregularidades em redes de distribuição, com relatório em .docx e .pdf no layout do modelo `Relatorio_Fotografico_2026-10-29_1849.docx`.
+Aplicativo web instalável (PWA) para registro fotográfico georreferenciado de irregularidades em redes de distribuição, com relatório em .docx e .pdf no layout do modelo da Arsesp `Relatório_Fotográfico - Modelo APP.docx` (desde a versão 2.6).
 
 A versão 2.0 parte da 1.0 (pasta `app/`, que continua publicada e sem alterações) e acrescenta a rede do alimentador no mapa, com dados da BDGD da ANEEL.
 
@@ -36,7 +36,7 @@ A versão 2.0 parte da 1.0 (pasta `app/`, que continua publicada e sem alteraç�
 1. **Nova inspeção**: escolha a distribuidora, o alimentador e a qualidade das fotos no relatório. A qualidade pode ser baixa (cerca de 0,1 MB por foto), média (0,3 MB) ou alta (1 MB). Tudo isso pode ser trocado depois em "Alterar".
    - Na tela da inspeção aparece, por exemplo, "Fotos: qualidade média (máx. ~80)": o máximo de registros com foto para o relatório ficar com até 25 MB, o limite comum de anexo de e-mail: cerca de 240 na baixa, 80 na média e 24 na alta. É uma estimativa pelo tamanho médio das fotos. Se a inspeção passar desse número, o aviso fica em vermelho.
 2. **Novo registro**: preencha alimentador, tipo de irregularidade, descrição, data/hora, localização e, se quiser, a foto.
-   - **A foto é opcional.** Um registro sem foto aparece no relatório como "Registro N (sem foto)", com um quadro vazio no lugar da imagem, e entra no .kmz e na tabela de registros. "Remover foto" tira a foto de um registro.
+   - **A foto é opcional.** Um registro sem foto entra no quadro da constatação com "Sem foto" na coluna das fotos (não aparece no Anexo de fotos), e entra no .kmz. "Remover foto" tira a foto de um registro.
    - A localização vem do GPS, que continua buscando até a precisão ficar abaixo de 5 m. Também dá para digitá-la ou escolhê-la no mapa, com a rede.
 3. **Relatório .docx / .pdf**: **Compartilhar** ou **Salvar no aparelho**.
 4. **Pastas do app**: `Relatorios/`, `Registros/` (um .csv por inspeção) e `Fotos/`. **Exportar tudo (.zip)** leva as pastas para Downloads.
@@ -84,6 +84,13 @@ Medido no computador com CHP12 e PPR01_AL024 (os dois maiores da base) no mesmo 
 - **Limite de tempo**: com sinal fraco, o celular fica esperando a resposta sem fim. Agora as imagens do mapa desistem em 8 s, e a rede e a lista de alimentadores em 20 s, com aviso. O service worker continua baixando a rede por até 60 s e a guarda se chegar, então a próxima tentativa é imediata. Sem internet, o app nem tenta buscar.
 - **Dados protegidos**: o app pede ao navegador armazenamento persistente, para as inspeções, as redes e o mapa guardados não serem apagados quando faltar espaço.
 - **Mapa de fundo offline**: as regras de uso do OpenStreetMap e do Esri não permitem baixar as imagens em massa. Antes de ir a campo, abra o mapa com internet nas áreas e nos zooms que vai usar; elas ficam guardadas. A rede aparece mesmo sem o fundo.
+
+### Versão 2.6: relatório no modelo da Arsesp
+- O .docx e o .pdf seguem o modelo `Relatório_Fotográfico - Modelo APP.docx`: cabeçalho com espaço para o logo e "ELE nº XXX", número de página no rodapé, texto inicial numerado, quadro de programação, lista dos grupos, um quadro por constatação (CT.1 a CT.15: Item, Descrição, Foto) e o **ANEXO I - Relatório Fotográfico** (6 fotos por página, numeradas B1, B2… em ordem de data/hora). A página de estatísticas continua no final.
+- O app preenche as datas (pela primeira e última foto), os alimentadores e a distribuidora. Ficam como **XXX**, para completar no Word: número ELE, nome da SE, equipe da Arsesp, observações e o número do Quadro de programação. O logo do cabeçalho é uma imagem branca: no Word, botão direito > Alterar imagem.
+- Todos os grupos aparecem; os que não tiveram registro mostram "Não foram constatadas irregularidades".
+- Novos tipos de irregularidade: Locação inadequada de postes; Isoladores tipo pino desalinhados, soltos ou fletidos; Objetos estranhos à rede de distribuição; Redes de telecomunicação irregulares.
+- Tipos em cada grupo: Subestação e Estado de conservação da Subestação → CT.1; Redes com condutores desnivelados, Rede fora do espaçador ou do isolador e Ausência de distanciamento mínimo → CT.6; os dois tipos de transformador → CT.10; Ausência de aterramento, Cabo neutro cortado/ausente, Outras constatações e qualquer tipo fora da lista → CT.15 (Demais constatações). Os demais têm um grupo cada (`GRUPOS` em `js/relatorio.js`).
 
 ## Mapa offline
 O mapa de fundo (OpenStreetMap / satélite Esri) precisa de internet. As áreas já vistas ficam guardadas.
