@@ -15,10 +15,12 @@ const Relatorio = (() => {
 
   // Grupos de constatação do modelo, na ordem dos quadros. "tipos" são os tipos de irregularidade
   // do app que entram em cada grupo; tipo fora da lista vai para "Demais constatações".
+  // Tipos que só aparecem no Anexo de fotos, sem entrar em nenhum quadro (ex.: foto geral da SE).
+  const SO_ANEXO = ['Subestação'];
   const REDES = 'ALIMENTADORES - ESTADO DE CONSERVAÇÃO E MANUTENÇÃO DAS REDES DE DISTRIBUIÇÃO - ';
   const GRUPOS = [
     { titulo: 'SUBESTAÇÃO - ESTADO DE CONSERVAÇÃO E MANUTENÇÃO DA SUBESTAÇÃO', lista: 'Estado de manutenção e conservação da Subestação',
-      quadro: 'Estado de conservação e manutenção da subestação', tipos: ['Subestação', 'Estado de conservação da Subestação'] },
+      quadro: 'Estado de conservação e manutenção da subestação', tipos: ['Estado de conservação da Subestação'] },
     { nome: 'Vegetação ao alcance ou em contato com as redes', quadro: 'Vegetação ao alcance das redes', tipos: ['Vegetação em contato com a rede'] },
     { nome: 'Postes fletidos, desalinhados ou fora de prumo', tipos: ['Postes fora de prumo ou fletido'] },
     { nome: 'Postes danificados', tipos: ['Postes danificados'] },
@@ -69,10 +71,10 @@ const Relatorio = (() => {
   const juntar = l => l.length > 1 ? `${l.slice(0, -1).join(', ')} e ${l[l.length - 1]}` : (l[0] || '');
   const romano = n => [['x', 10], ['ix', 9], ['v', 5], ['iv', 4], ['i', 1]].reduce((s, [r, v]) => { while (n >= v) { s += r; n -= v; } return s; }, '');
 
-  // Conteúdo do relatório, igual para o .docx e o .pdf. Fotos numeradas B1, B2… em ordem de data/hora.
+  // Conteúdo do relatório, igual para o .docx e o .pdf. Fotos numeradas 1, 2… em ordem de data/hora.
   function montar(inspecao, regs) {
     const numFoto = new Map();
-    regs.filter(r => r.foto).forEach((r, i) => numFoto.set(r, `B${i + 1}`));
+    regs.filter(r => r.foto).forEach((r, i) => numFoto.set(r, String(i + 1)));
     const alims = [...new Set(regs.map(r => r.alimentador || inspecao.alimentador))];
     if (!alims.length) alims.push(inspecao.alimentador);
     const per = periodo(regs);
@@ -87,6 +89,7 @@ const Relatorio = (() => {
       regs: [],
     }));
     for (const r of regs) {
+      if (SO_ANEXO.includes(r.tipo)) continue;
       const i = GRUPOS.findIndex(g => g.tipos.includes(r.tipo));
       grupos[i >= 0 ? i : GRUPOS.length - 1].regs.push(r);
     }
